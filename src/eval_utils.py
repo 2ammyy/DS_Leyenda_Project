@@ -452,58 +452,134 @@ def plot_confusion_matrix(
 # 5. TRAINING HISTORY
 # ============================================================
 
-def plot_training_history(
+# def plot_training_history(
     history,
     metrics=None,
     figsize=(14, 5),
     save_path=None
+# ):
+#     """
+#     Plot training and validation curves.
+
+#     Args:
+#         history: Keras History object.
+#         metrics: Metrics to display.
+#     """
+
+#     history_data = history.history
+
+#     if metrics is None:
+
+#         metrics = [
+#             key for key in history_data
+#             if not key.startswith("val_")
+#             and key != "loss"
+#         ]
+
+#     plots = ["loss"] + [
+#         metric for metric in metrics
+#         if metric in history_data
+#     ]
+
+#     fig, axes = plt.subplots(
+#         1,
+#         len(plots),
+#         figsize=figsize
+#     )
+
+#     axes = np.atleast_1d(axes)
+
+#     for ax, metric in zip(axes, plots):
+
+#         ax.plot(
+#             history_data[metric],
+#             label="Training"
+#         )
+
+#         val_metric = f"val_{metric}"
+
+#         if val_metric in history_data:
+
+#             ax.plot(
+#                 history_data[val_metric],
+#                 label="Validation"
+#             )
+
+#         ax.set_title(metric.replace("_", " ").title())
+#         ax.set_xlabel("Epoch")
+#         ax.set_ylabel(metric)
+#         ax.legend()
+#         ax.grid(alpha=0.3)
+
+#     plt.tight_layout()
+
+#     if save_path:
+#         fig.savefig(
+#             save_path,
+#             dpi=300,
+#             bbox_inches="tight"
+#         )
+
+#     plt.show()
+
+#     return fig, axes
+
+class HoldoutHistory(tf.keras.callbacks.Callback):
+    """Enregistre la perte et l’accuracy du test à chaque époque."""
+
+    def __init__(self, dataset):
+        super().__init__()
+        self.dataset = dataset
+        self.losses = []
+        self.accuracies = []
+
+    def on_epoch_end(self, epoch, logs=None):
+        labels, predictions, scores = get_predictions(self.model, self.dataset)
+        losses = tf.keras.losses.sparse_categorical_crossentropy(labels, scores)
+
+        self.losses.append(float(tf.reduce_mean(losses)))
+        self.accuracies.append(float(accuracy_score(labels, predictions)))
+
+
+def plot_training_history(
+    history,
+    metrics=None,
+    figsize=(14, 5),
+    save_path=None,
+    holdout_history=None,
 ):
-    """
-    Plot training and validation curves.
-
-    Args:
-        history: Keras History object.
-        metrics: Metrics to display.
-    """
-
+    """Trace les courbes d’entraînement, de validation et, si fourni, de test."""
     history_data = history.history
 
     if metrics is None:
-
         metrics = [
-            key for key in history_data
-            if not key.startswith("val_")
-            and key != "loss"
+            name
+            for name in history_data
+            if name != "loss" and not name.startswith("val_")
         ]
 
-    plots = ["loss"] + [
-        metric for metric in metrics
-        if metric in history_data
-    ]
+    plots = ["loss"] + [name for name in metrics if name in history_data]
+    epochs = range(1, len(history_data["loss"]) + 1)
 
-    fig, axes = plt.subplots(
-        1,
-        len(plots),
-        figsize=figsize
-    )
-
+    fig, axes = plt.subplots(1, len(plots), figsize=figsize)
     axes = np.atleast_1d(axes)
 
+    test_metrics = {}
+    if holdout_history is not None:
+        test_metrics = {
+            "loss": holdout_history.losses,
+            "accuracy": holdout_history.accuracies,
+        }
+
     for ax, metric in zip(axes, plots):
+        ax.plot(epochs, history_data[metric], label="Training")
 
-        ax.plot(
-            history_data[metric],
-            label="Training"
-        )
+        validation_metric = f"val_{metric}"
+        if validation_metric in history_data:
+            ax.plot(epochs, history_data[validation_metric], label="Validation")
 
-        val_metric = f"val_{metric}"
-
-        if val_metric in history_data:
-
-            ax.plot(
-                history_data[val_metric],
-                label="Validation"
-            )
+        if metric in test_metrics:
+            ax.plot(epochs, test_metrics[metric], "--", label="Test")
 
         ax.set_title(metric.replace("_", " ").title())
         ax.set_xlabel("Epoch")
@@ -511,20 +587,13 @@ def plot_training_history(
         ax.legend()
         ax.grid(alpha=0.3)
 
-    plt.tight_layout()
+    fig.tight_layout()
 
     if save_path:
-        fig.savefig(
-            save_path,
-            dpi=300,
-            bbox_inches="tight"
-        )
+        fig.savefig(save_path, dpi=300, bbox_inches="tight")
 
     plt.show()
-
     return fig, axes
-
-
 # ============================================================
 # 6. EXPORT RESULTS
 # ============================================================
