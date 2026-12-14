@@ -1,6 +1,8 @@
 # Données et logs
-data/raw/*
-data/processed/*
+data/raw/**
+!data/raw/.gitkeep
+data/processed/**
+!data/processed/.gitkeep
 logs/
 *.keras
 *.h5
