@@ -1,0 +1,22 @@
+# Données et logs
+data/raw/*
+data/processed/*
+logs/
+*.keras
+*.h5
+*.pkl
+*.ckpt*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+
+# Brouillons
+notebooks/brouillons/
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
