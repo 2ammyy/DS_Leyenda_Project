@@ -6,7 +6,7 @@ from sklearn.utils.class_weight import compute_class_weight
 IMG_SIZE = (224, 224)   # adapte selon l'architecture (224 pour VGG/Inception)
 BATCH_SIZE = 32
 SEED = 42
-DATA_DIR = pathlib.Path("data/dataset_livrable_1")
+DATA_DIR = pathlib.Path("data/raw/dataset_livrable_1")
 
 # Ordre alphabétique imposé par image_dataset_from_directory :
 # ['painting', 'photo', 'schematics', 'sketch', 'text']
