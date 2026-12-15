@@ -23,7 +23,7 @@ from .eval_utils import (
 )
 
 IMAGE_SIZE = (128, 128)
-EPOCHS = 2                       # Mettre 15 pour la comparaison finale.
+EPOCHS = 15                       # Mettre 15 pour la comparaison finale. (c'était 2 pour les tests rapides)
 PATIENCE = 4
 LEARNING_RATE = 1e-3
 VALIDATION_FRACTION = 0.15
@@ -84,8 +84,8 @@ def show_training_examples(train_rows):
     _plot_images(examples, titles)
 
 
-def train_binary_model(model, datasets):
-    """Entraîne un CNN et restaure les meilleurs poids sur validation."""
+def train_binary_model(model, datasets, *, class_weight=None, log_dir=None):
+    """Train the CNN and restore the weights with the lowest validation loss."""
     model.compile(
         optimizer=keras.optimizers.Adam(learning_rate=LEARNING_RATE),
         loss=keras.losses.CategoricalCrossentropy(),
@@ -94,22 +94,32 @@ def train_binary_model(model, datasets):
 
     early_stopping = keras.callbacks.EarlyStopping(
         monitor="val_loss",
+        mode="min",
         patience=PATIENCE,
         restore_best_weights=True,
+        verbose=1,
     )
+
     holdout_history = HoldoutHistory(datasets["test"])
+    callbacks = [early_stopping, holdout_history]
+
+    if log_dir is not None:
+        callbacks.append(
+            keras.callbacks.TensorBoard(log_dir=str(log_dir), update_freq="epoch")
+        )
 
     history = model.fit(
         datasets["train"],
         validation_data=datasets["validation"],
         epochs=EPOCHS,
-        callbacks=[early_stopping, holdout_history],
+        callbacks=callbacks,
+        class_weight=class_weight,
         shuffle=False,
         verbose=2,
     )
 
     history_table = pd.DataFrame(history.history)
-    history_table.index = pd.RangeIndex(1, len(history_table) + 1, name="epoque")
+    history_table.index = pd.RangeIndex(1, len(history_table) + 1, name="Epoch")
     return history, holdout_history, history_table
 
 
