@@ -1,7 +1,5 @@
 import pathlib
 import numpy as np
-import tensorflow as tf
-from sklearn.utils.class_weight import compute_class_weight
 
 IMG_SIZE = (224, 224)   # adapte selon l'architecture (224 pour VGG/Inception)
 BATCH_SIZE = 32
@@ -25,6 +23,8 @@ def count_images(data_dir=DATA_DIR):
 def load_multiclass(data_dir=DATA_DIR, img_size=IMG_SIZE, batch_size=BATCH_SIZE,
                     val_split=0.2, seed=SEED, label_mode="categorical"):
     """Charge le dataset en 5 classes (train + val)."""
+    import tensorflow as tf
+
     train_ds, val_ds = tf.keras.preprocessing.image_dataset_from_directory(
         data_dir,
         validation_split=val_split,
@@ -41,6 +41,8 @@ def _to_binary(image, label):
     """Mapping 5 classes one-hot -> binaire photo / pas photo.
     label shape (5,) -> (2,) : [photo, pas_photo]
     """
+    import tensorflow as tf
+
     is_photo = label[..., PHOTO_IDX:PHOTO_IDX + 1]   # (1,)
     not_photo = 1.0 - is_photo
     return image, tf.concat([is_photo, not_photo], axis=-1)
@@ -61,6 +63,8 @@ def compute_class_weights(dataset, n_classes):
     """Calcule les class_weight pour compenser le déséquilibre.
     dataset : tf.data.Dataset avec labels one-hot ou int.
     """
+    from sklearn.utils.class_weight import compute_class_weight
+
     labels = []
     for _, y in dataset.unbatch():
         labels.append(int(np.argmax(y.numpy())))
