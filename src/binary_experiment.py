@@ -11,6 +11,7 @@ from .data_utils import (
     SEED,
     index_images,
     load_binary_partition,
+    load_partitions,
     load_rgb_image,
     split_catalog,
 )
@@ -30,12 +31,23 @@ VALIDATION_FRACTION = 0.15
 TEST_FRACTION = 0.15
 
 
-def prepare_binary_data(data_dir):
-    """Prépare les mêmes partitions et les mêmes entrées pour les trois CNN."""
-    catalog, unreadable, duplicates = index_images(data_dir)
-    partitions = split_catalog(
-        catalog, VALIDATION_FRACTION, TEST_FRACTION, SEED
-    )
+def prepare_binary_data(data_dir, split_path=None):
+    """Prépare les mêmes partitions et les mêmes entrées pour les trois CNN.
+
+    Si split_path est fourni (recommandé), on relit le découpage produit par
+    l'EDA : doublons, images inutilisables et quasi-doublons y sont déjà traités.
+    Sinon, on retombe sur l'ancien comportement (indexation + découpage ici).
+    """
+    if split_path is not None:
+        partitions = load_partitions(split_path, data_dir)
+        unreadable, duplicates = [], "déjà traités dans l'EDA"
+        total = sum(len(rows) for rows in partitions.values())
+    else:
+        catalog, unreadable, duplicates = index_images(data_dir)
+        partitions = split_catalog(
+            catalog, VALIDATION_FRACTION, TEST_FRACTION, SEED
+        )
+        total = len(catalog)
 
     manifest = pd.concat(
         [rows.assign(partition=name) for name, rows in partitions.items()],
@@ -53,7 +65,7 @@ def prepare_binary_data(data_dir):
     }
 
     print(
-        f"Retained images: {len(catalog)} | "
+        f"Retained images: {total} | "
         f"Exact duplicates removed: {duplicates} | "
         f"Unreadable files: {len(unreadable)}"
     )

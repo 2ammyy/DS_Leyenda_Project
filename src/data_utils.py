@@ -194,12 +194,28 @@ def split_catalog(catalog, validation_fraction, test_fraction, seed):
     return {name: rows.reset_index(drop=True) for name, rows in splits.items()}
 
 
+def to_rgb_white(image):
+    """Convertit en RGB en posant les images transparentes sur un fond blanc.
+
+    Un simple .convert("RGB") ignore la transparence : selon le fichier, les zones
+    transparentes peuvent devenir noires.
+    """
+    image = ImageOps.exif_transpose(image)
+    if image.mode in ("RGBA", "LA") or (
+        image.mode == "P" and "transparency" in image.info
+    ):
+        image = image.convert("RGBA")
+        background = Image.new("RGBA", image.size, (255, 255, 255, 255))
+        image = Image.alpha_composite(background, image)
+    return image.convert("RGB")
+
+
 def load_rgb_image(path, image_size):
     """Redimensionne une image RGB en gardant ses proportions."""
     height, width = image_size
 
     with Image.open(path) as image:
-        rgb = ImageOps.exif_transpose(image).convert("RGB")
+        rgb = to_rgb_white(image)
         resized = ImageOps.pad(
             rgb,
             (width, height),
@@ -238,3 +254,15 @@ def load_binary_partition(
         decode, num_parallel_calls=tf.data.AUTOTUNE, deterministic=True
     )
     return dataset.batch(batch_size).prefetch(tf.data.AUTOTUNE)
+
+
+def load_partitions(csv_path, data_dir):
+    """Relit le découpage produit par le notebook EDA (partitions.csv)."""
+    manifest = pd.read_csv(csv_path)
+    manifest["path"] = manifest["path"].map(
+        lambda p: str((Path(data_dir) / p).resolve())
+    )
+    return {
+        name: manifest[manifest["partition"] == name].reset_index(drop=True)
+        for name in ("train", "validation", "test")
+    }
