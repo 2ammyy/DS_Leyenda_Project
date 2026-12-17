@@ -1,14 +1,9 @@
 import pathlib
 import numpy as np
 
-IMG_SIZE = (224, 224)   # adapte selon l'architecture (224 pour VGG/Inception)
-BATCH_SIZE = 32
-SEED = 42
-DATA_DIR = pathlib.Path("data/raw/dataset_livrable_1")
+# Keep the original imports available to older notebooks.
+from .config import BATCH_SIZE, CLASS_NAMES, DATA_DIR, IMG_SIZE, SEED
 
-# Ordre alphabétique imposé par image_dataset_from_directory :
-# ['painting', 'photo', 'schematics', 'sketch', 'text']
-CLASS_NAMES = ['painting', 'photo', 'schematics', 'sketch', 'text']
 PHOTO_IDX = CLASS_NAMES.index('photo')  # = 1
 
 

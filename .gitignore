@@ -13,6 +13,9 @@ logs/
 __pycache__/
 *.pyc
 .venv/
+.env
+.env.*
+!.env.example
 .ipynb_checkpoints/
 
 # Brouillons
