@@ -18,6 +18,12 @@ from sklearn.metrics import (
 )
 
 
+if __package__:
+    from .visualization import plot_training_history as draw_history
+else:
+    from visualization import plot_training_history as draw_history
+
+
 # ============================================================
 # CLASS DEFINITIONS
 # ============================================================
@@ -466,52 +472,8 @@ def plot_training_history(
         metrics: Metrics to display.
     """
 
-    history_data = history.history
-
-    if metrics is None:
-
-        metrics = [
-            key for key in history_data
-            if not key.startswith("val_")
-            and key != "loss"
-        ]
-
-    plots = ["loss"] + [
-        metric for metric in metrics
-        if metric in history_data
-    ]
-
-    fig, axes = plt.subplots(
-        1,
-        len(plots),
-        figsize=figsize
-    )
-
-    axes = np.atleast_1d(axes)
-
-    for ax, metric in zip(axes, plots):
-
-        ax.plot(
-            history_data[metric],
-            label="Training"
-        )
-
-        val_metric = f"val_{metric}"
-
-        if val_metric in history_data:
-
-            ax.plot(
-                history_data[val_metric],
-                label="Validation"
-            )
-
-        ax.set_title(metric.replace("_", " ").title())
-        ax.set_xlabel("Epoch")
-        ax.set_ylabel(metric)
-        ax.legend()
-        ax.grid(alpha=0.3)
-
-    plt.tight_layout()
+    # Keep the original display and export API for existing notebooks.
+    fig, axes = draw_history(history, metrics, figsize)
 
     if save_path:
         fig.savefig(
