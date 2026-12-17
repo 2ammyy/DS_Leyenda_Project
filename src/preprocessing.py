@@ -13,7 +13,7 @@ from PIL import Image
 def load_retained(path, expected_counts, min_side_px):
     """Check the EDA handoff before creating any training samples."""
     if not path.is_file():
-        raise FileNotFoundError(f"Run section 9.2 of 01_EDA.ipynb to create {path}.")
+        raise FileNotFoundError(f"Missing shared EDA metadata. Restore {path} from Git.")
     df = pd.read_csv(path)
     required = {
         "relative_path", "class_name", "width_px", "height_px", "size_bytes",
@@ -76,7 +76,13 @@ def _rgb(image):
 
 def _prepare_file(row, raw_dir, cache_dir):
     source = raw_dir / row.relative_path
-    if source.stat().st_size != row.size_bytes:
+    try:
+        size = source.stat().st_size
+    except FileNotFoundError as error:
+        raise FileNotFoundError(
+            f"Missing original {source}. Check LEYENDA_DATA_DIR and the five class folders."
+        ) from error
+    if size != row.size_bytes:
         raise ValueError(f"File size changed since EDA: {row.relative_path}")
 
     suffix = {"JPEG": ".jpg", "PNG": ".png"}.get(row.format)
