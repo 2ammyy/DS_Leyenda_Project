@@ -191,8 +191,17 @@ def load_rgb(path, size, box=None):
         if not (0 <= left < right <= image.width and 0 <= top < bottom <= image.height
                 and right - left == bottom - top):
             raise ValueError(f"Invalid square crop {box} for {path}")
-        crop = _rgb(image.crop(box))
-        return np.asarray(crop.resize((size, size), Image.Resampling.LANCZOS))
+        # A square RGB source already is the requested crop. Avoid two full-size copies.
+        if box == (0, 0, *image.size) and image.mode == "RGB" and "transparency" not in image.info:
+            return np.asarray(image.resize((size, size), Image.Resampling.LANCZOS))
+        crop = image.crop(box)
+        image.close()
+
+    with crop:
+        if crop.mode == "RGB" and "transparency" not in crop.info:
+            return np.asarray(crop.resize((size, size), Image.Resampling.LANCZOS))
+        with _rgb(crop) as rgb:
+            return np.asarray(rgb.resize((size, size), Image.Resampling.LANCZOS))
 
 
 def load_sample(row, repo_root, size):

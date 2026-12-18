@@ -1,5 +1,11 @@
 """Use the same audited Phase 1 crops for all three classification strategies."""
 
+import errno
+import gc
+import time
+from hashlib import sha256
+from io import BytesIO
+
 import numpy as np
 import pandas as pd
 import tensorflow as tf
@@ -8,7 +14,7 @@ from .config import (
     BATCH_SIZE, CLASS_NAMES, CROP_PATH, DATA_DIR, IMG_SIZE, REPO_ROOT, SEED,
     SPLIT_PATH, SPLITS,
 )
-from .preprocessing import load_sample
+from .preprocessing import load_rgb, load_sample
 
 STRATEGIES = {
     "Binary": ["photo", "not_photo"],
@@ -76,3 +82,78 @@ def load_datasets(strategy, *, size=IMG_SIZE[0], batch_size=BATCH_SIZE):
         for part, frame in rows.items()
     }
     return rows, datasets
+
+
+def ordered_pixels(rows, size):
+    """Decode one original at a time into a preallocated batch of small RGB crops."""
+    batch = np.empty((len(rows), size, size, 3), dtype=np.uint8)
+    for i, row in enumerate(rows.itertuples(index=False)):
+        try:
+            batch[i] = load_sample(row, REPO_ROOT, size)
+            continue
+        except (MemoryError, OSError) as exc:
+            if isinstance(exc, OSError) and exc.errno != errno.ENOMEM:
+                raise
+        # A mounted file read can fail during JPEG decoding. Retry with smaller
+        # reads before Pillow allocates the decoded source image.
+        gc.collect()
+        time.sleep(0.5)
+        box = (row.left_px, row.top_px, row.right_px, row.bottom_px)
+        try:
+            with BytesIO() as data:
+                with (REPO_ROOT / row.image_path).open("rb", buffering=0) as source:
+                    while block := source.read(16384):
+                        data.write(block)
+                data.seek(0)
+                batch[i] = load_rgb(data, size, box)
+        except (MemoryError, OSError) as exc:
+            raise RuntimeError(
+                f"Image read failed again: {row.image_path}. Free host RAM and retry this cell. "
+                "Completed feature chunks are preserved."
+            ) from exc
+    return batch
+
+
+def cached_features(encoder, rows, directory, *, size, batch_size, chunk_size=1024):
+    """Extract pooled features in manifest order for a frozen, deterministic encoder.
+
+    Separate chunks let an interrupted run reuse complete work. The cache key
+    includes encoder weights, preprocessing, image size and ordered crop rows.
+    """
+    if encoder.trainable_weights:
+        raise ValueError("Freeze the feature extractor before caching.")
+    if min(size, batch_size, chunk_size) < 1 or rows.empty:
+        raise ValueError("Expected positive sizes and at least one crop.")
+    directory.mkdir(parents=True, exist_ok=True)
+    signature = sha256(encoder.to_json().encode())
+    signature.update(str(size).encode())
+    for weight in encoder.weights:
+        signature.update(weight.numpy().tobytes())
+
+    width = int(encoder.output_shape[-1])
+    features = np.empty((len(rows), width), dtype=np.float32)
+    for start in range(0, len(rows), chunk_size):
+        block = rows.iloc[start:start + chunk_size]
+        key = signature.copy()
+        key.update(block.to_csv(index=False, lineterminator="\n").encode())
+        path = directory / f"{start:06d}-{key.hexdigest()[:20]}.npy"
+        cached = path.is_file()
+        if cached:
+            values = np.load(path, allow_pickle=False)
+        else:
+            # Avoid parallel full-resolution decoders and tf.data prefetch on Docker mounts.
+            values = features[start:start + len(block)]
+            for offset in range(0, len(block), batch_size):
+                pixels = ordered_pixels(block.iloc[offset:offset + batch_size], size)
+                values[offset:offset + len(pixels)] = encoder(pixels, training=False).numpy()
+        if values.shape != (len(block), width) or not np.isfinite(values).all():
+            raise ValueError(f"Invalid features for {path.name}.")
+        if not cached:
+            temp = path.with_suffix(".tmp.npy")
+            np.save(temp, values, allow_pickle=False)
+            temp.replace(path)
+        stop = start + len(block)
+        features[start:stop] = values
+        action = "reused" if cached else "extracted"
+        print(f"{stop:,}/{len(rows):,} crops | {action} {len(block):,}", flush=True)
+    return features
